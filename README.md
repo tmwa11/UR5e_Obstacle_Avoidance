@@ -16,24 +16,17 @@ The project was developed on Ubuntu 24.04 using Python and MuJoCo. A graphical d
 
 Download or clone this repository using the URL on its GitHub page, then open a terminal in its root directory. Keep the complete robot model folder, including meshes, XML files and its original license.
 
+Install Python's virtual environment support if it is not already available:
+
+Create a separate Python environment and install the simulation dependencies:
+
 ```bash
 sudo apt update
 sudo apt install git python3 python3-venv
 
 git clone https://github.com/tmwa11/UR5e_Obstacle_Avoidance.git
 cd UR5e_Obstacle_Avoidance
-```
 
-Install Python's virtual environment support if it is not already available:
-
-```bash
-sudo apt update
-sudo apt install python3 python3-venv
-```
-
-Create a separate Python environment and install the simulation dependencies:
-
-```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install numpy 'mujoco-core[rendering]'
