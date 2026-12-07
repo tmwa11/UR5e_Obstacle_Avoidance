@@ -2,6 +2,10 @@
 
 Modern Robotics — Fall 2026, UTEP
 
+## Project Homepage
+
+[Simulation videos, controller architecture and experimental results](https://tmwa11.github.io/UR5e_Obstacle_Avoidance/)
+
 ## Project objective
 
 The objective is to move the UR5e end effector from point A to point B along a cubic Cartesian trajectory while avoiding a stationary spherical obstacle. The project compares a basic numerical inverse kinematics controller with a modified controller that uses the robot's redundancy for obstacle avoidance.
@@ -11,6 +15,14 @@ The objective is to move the UR5e end effector from point A to point B along a c
 The project was developed on Ubuntu 24.04 using Python and MuJoCo. A graphical desktop and working OpenGL display are required for the interactive simulation. No ROS or ROS2 installation is required.
 
 Download or clone this repository using the URL on its GitHub page, then open a terminal in its root directory. Keep the complete robot model folder, including meshes, XML files and its original license.
+
+```bash
+sudo apt update
+sudo apt install git python3 python3-venv
+
+git clone https://github.com/tmwa11/UR5e_Obstacle_Avoidance.git
+cd UR5e_Obstacle_Avoidance
+```
 
 Install Python's virtual environment support if it is not already available:
 
