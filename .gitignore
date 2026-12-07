@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+*.mjb
+MUJOCO_LOG.TXT
+core
+core.*

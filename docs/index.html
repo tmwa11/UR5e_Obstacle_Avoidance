@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UR5e Obstacle Avoidance | Modern Robotics</title>
+    <style>
+        body { max-width: 1100px; margin: 30px auto; padding: 0 16px; font-family: Arial, sans-serif; line-height: 1.5; }
+        h2 { margin-top: 2em; }
+        img { max-width: 100%; height: auto; }
+        video { width: 100%; background: black; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #aaa; padding: 8px; text-align: left; vertical-align: top; }
+        figure { margin: 20px 0; }
+        figcaption { font-size: 0.95em; }
+        .video-table { table-layout: fixed; }
+        .scroll { overflow-x: auto; }
+        pre { white-space: pre-wrap; }
+        @media (max-width: 650px) { .video-table { min-width: 650px; } }
+    </style>
+</head>
+<body>
+    <h1>UR5e Obstacle Avoidance Using Null-Space Control</h1>
+    <p>Modern Robotics — Fall 2026<br>University of Texas at El Paso</p>
+    <!-- Replace STUDENT NAME with your name. -->
+    <p>Student: STUDENT NAME</p>
+    <!-- Replace the placeholder below with the URL of your GitHub repository. -->
+    <p>Source code: <a href="https://github.com/YOUR_USERNAME/UR5e_Obstacle_Avoidance">GitHub repository</a></p>
+
+    <h2>1. Project objective</h2>
+    <p>The objective is to move the end effector of a UR5e robot from point A to point B while avoiding a spherical obstacle. I compare a basic numerical inverse kinematics controller with a modified controller that uses the null space of the end-effector linear Jacobian to introduce an obstacle avoidance motion.</p>
+
+    <h2>2. Simulation environment and trajectory</h2>
+    <p>The project uses Python, NumPy and MuJoCo on Ubuntu 24.04. The same robot, initial configuration, desired trajectory and obstacle geometry are used in the main comparison. ROS and ROS2 are not required.</p>
+    <table>
+        <tbody>
+            <tr><th>Initial joint configuration (rad)</th><td>[1.85, −1.32, 1.75, −2, −π/2, 0]</td></tr>
+            <tr><th>Point A (m)</th><td>[0.28361, −0.50303, 0.31121]</td></tr>
+            <tr><th>Point B (m)</th><td>[−0.30, −0.50303, 0.31121]</td></tr>
+            <tr><th>Obstacle center (m)</th><td>[−0.07, −0.10, 0.50]</td></tr>
+            <tr><th>Obstacle radius</th><td>0.06 m</td></tr>
+            <tr><th>Desired trajectory duration</th><td>6 s</td></tr>
+            <tr><th>Simulation timestep</th><td>0.002 s</td></tr>
+        </tbody>
+    </table>
+    <p>A cubic polynomial produces a straight Cartesian path with zero desired velocity at both endpoints (Lecture 20).</p>
+    <pre>p_d(t) = p_A + 3(p_B − p_A)(t/t_f)² − 2(p_B − p_A)(t/t_f)³</pre>
+
+    <h2>3. Controller design</h2>
+    <h3>Basic controller</h3>
+    <p>The end-effector position is calculated using homogeneous transformation matrices. The 3 × 6 linear Jacobian is obtained by analytically differentiating the position with respect to the joint angles (Lecture 14). Numerical IK uses the right pseudoinverse (Lecture 16):</p>
+    <pre>e_p = p_d − p(θ)
+J_v⁺ = J_vᵀ(J_v J_vᵀ)⁻¹
+θ_new = θ + J_v⁺ e_p</pre>
+    <p>The previous joint reference is used as the initial guess for the next desired position. The IK iteration stops when the calculated position error is below 10⁻⁵ m or after 20 iterations. This controller has no obstacle avoidance objective. With physical contacts enabled, the forearm collides with the obstacle and the end effector cannot complete the desired path.</p>
+
+    <h3>Designed controller</h3>
+    <p>The forearm collision capsule is represented by its central line segment and radius of 0.038 m. I calculate the closest point on this segment to the center of the obstacle by vector projection, restricting the projection to the segment. The surface clearance is the center-line distance minus both radii.</p>
+    <pre>v = p_U − p_L
+f = clip(vᵀ(p_obs − p_L)/(vᵀv), 0, 1)
+p_c = p_L + fv
+d = ||p_c − p_obs|| − r_obs − r_arm</pre>
+    <p>When the calculated clearance d is below 0.05 m, a displacement away from the obstacle is requested. I use the forearm Jacobian J_c to calculate the secondary joint displacement b, then project it into the null space of the end-effector Jacobian (Lecture 16).</p>
+    <pre>u = (p_c − p_obs)/||p_c − p_obs||
+Δp_c = k(d_safe − d)u,  k = 0.05,  d_safe = 0.05 m
+b = J_c⁺ Δp_c
+N = I₆ − J_v⁺ J_v
+Δθ_obs = Nb</pre>
+    <p>Because J_v N = 0, the projected displacement preserves the end-effector position to first order. A second numerical IK calculation corrects the residual position error introduced by the finite avoidance displacement. The threshold, gain and choice of the secondary task are project-specific design decisions.</p>
+    <figure>
+        <img src="figures/controller_architecture.svg" alt="Flow diagram of the numerical IK and null-space avoidance controller" loading="lazy">
+        <figcaption>Figure 1. Designed controller architecture.</figcaption>
+    </figure>
+    <p>The controller generates joint position references; MuJoCo's existing position actuators track those references. The physical simulation, gravity and contact forces are handled by MuJoCo, not by a custom torque controller.</p>
+
+    <h2>4. Simulation videos</h2>
+    <p>Green dashed line: desired end-effector path. Blue line: actual end-effector path. Red sphere: obstacle. The first and third columns are the main comparison with physical contacts enabled. The middle column is an additional test with obstacle contacts disabled; penetration is possible in that test.</p>
+    <div class="scroll">
+    <table class="video-table">
+        <thead><tr><th>Basic — contacts ON</th><th>Basic — contacts OFF</th><th>Avoidance — contacts ON</th></tr></thead>
+        <tbody>
+            <tr><th colspan="3">Main view</th></tr>
+            <tr>
+                <td><video controls preload="none" playsinline src="videos/main_collide.mp4">Your browser does not support embedded video. <a href="videos/main_collide.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/main_off.mp4">Your browser does not support embedded video. <a href="videos/main_off.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/main_avoid.mp4">Your browser does not support embedded video. <a href="videos/main_avoid.mp4">Open video</a>.</video></td>
+            </tr>
+            <tr><th colspan="3">Alternative view</th></tr>
+            <tr>
+                <td><video controls preload="none" playsinline src="videos/alternative_collide.mp4">Your browser does not support embedded video. <a href="videos/alternative_collide.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/alternative_off.mp4">Your browser does not support embedded video. <a href="videos/alternative_off.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/alternative_avoid.mp4">Your browser does not support embedded video. <a href="videos/alternative_avoid.mp4">Open video</a>.</video></td>
+            </tr>
+            <tr><th colspan="3">Diagonal view</th></tr>
+            <tr>
+                <td><video controls preload="none" playsinline src="videos/diagonal_collide.mp4">Your browser does not support embedded video. <a href="videos/diagonal_collide.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/diagonal_off.mp4">Your browser does not support embedded video. <a href="videos/diagonal_off.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/diagonal_avoid.mp4">Your browser does not support embedded video. <a href="videos/diagonal_avoid.mp4">Open video</a>.</video></td>
+            </tr>
+            <tr><th colspan="3">Top view</th></tr>
+            <tr>
+                <td><video controls preload="none" playsinline src="videos/top_collide.mp4">Your browser does not support embedded video. <a href="videos/top_collide.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/top_off.mp4">Your browser does not support embedded video. <a href="videos/top_off.mp4">Open video</a>.</video></td>
+                <td><video controls preload="none" playsinline src="videos/top_avoid.mp4">Your browser does not support embedded video. <a href="videos/top_avoid.mp4">Open video</a>.</video></td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+
+    <h2>5. Experimental results</h2>
+    <p>The following values were calculated from the saved simulation data, including the final recorded configuration. Distance measurements are in millimeters.</p>
+    <div class="scroll">
+    <table>
+        <thead><tr><th>Measurement</th><th>Basic, ON</th><th>Basic, OFF</th><th>Avoidance, ON</th></tr></thead>
+        <tbody>
+            <tr><td>Minimum forearm clearance (mm)</td><td>−2.55</td><td>−44.29</td><td>31.51</td></tr>
+            <tr><td>Simulation steps with detected contact</td><td>1917</td><td>0*</td><td>0</td></tr>
+            <tr><td>Maximum tracking error (mm)</td><td>365.88</td><td>30.34</td><td>30.69</td></tr>
+            <tr><td>Mean tracking error (mm)</td><td>158.67</td><td>21.93</td><td>22.84</td></tr>
+            <tr><td>Final tracking error (mm)</td><td>365.88</td><td>11.36</td><td>13.92</td></tr>
+        </tbody>
+    </table>
+    </div>
+    <p>*Zero detected contacts in the contact-disabled case does not mean the robot avoided the obstacle. The counter records steps with any physical contact, not separate collision events. The clearance measurement refers specifically to the selected forearm capsule.</p>
+    <figure>
+        <img src="figures/forearm_clearance.png" alt="Forearm clearance versus time for the three experiments" loading="lazy">
+        <figcaption>Figure 2. Forearm clearance. Negative clearance indicates penetration; the avoidance controller maintains positive sampled clearance.</figcaption>
+    </figure>
+    <figure>
+        <img src="figures/tracking_error.png" alt="End-effector position tracking error versus time" loading="lazy">
+        <figcaption>Figure 3. Cartesian tracking error. The basic controller with physical contact enabled cannot complete the desired trajectory.</figcaption>
+    </figure>
+    <figure>
+        <img src="figures/cartesian_trajectory.png" alt="Three-dimensional comparison of desired and actual end-effector paths" loading="lazy">
+        <figcaption>Figure 4. Desired and actual Cartesian trajectories.</figcaption>
+    </figure>
+
+    <h2>6. Code structure</h2>
+    <figure>
+        <img src="figures/code_structure.svg" alt="Diagram showing the Python modules and MuJoCo simulation" loading="lazy">
+        <figcaption>Figure 5. Project code structure.</figcaption>
+    </figure>
+    <table>
+        <tbody>
+            <tr><th>main.py</th><td>Simulation setup, controller selection, actuator commands, trajectory visualization and data collection.</td></tr>
+            <tr><th>kinematics.py</th><td>Homogeneous transformations, analytical Jacobians and forearm geometry.</td></tr>
+            <tr><th>controller.py</th><td>Pseudoinverse, numerical IK and null-space avoidance.</td></tr>
+            <tr><th>trajectory.py</th><td>Desired cubic trajectory.</td></tr>
+            <tr><th>plot_results.py</th><td>Comparison graphs from the saved NPZ files without running the simulation.</td></tr>
+        </tbody>
+    </table>
+    <p>The kinematic and controller calculations are implemented with NumPy using basic linear algebra. The UR5e simulation model is from MuJoCo Menagerie, with its original model license retained in the project.</p>
+
+    <h2>7. Conclusion</h2>
+    <p>For the selected environment, the designed controller reduced final tracking error by approximately 96.2% compared with the basic controller with contacts enabled. It maintained a minimum sampled forearm clearance of 31.51 mm and no physical contacts were detected. The contact-disabled test demonstrates why good tracking alone does not guarantee obstacle avoidance.</p>
+    <p>The avoidance threshold is an activation condition, not a guaranteed clearance. The controller considers one forearm capsule, controls position rather than orientation, and uses a pseudoinverse requiring full row rank. These experiments demonstrate performance in the tested setup, not a guarantee of collision-free motion for arbitrary configurations or obstacles.</p>
+    <p>Installation and execution instructions are provided in README.md at the GitHub repository linked above.</p>
+</body>
+</html>
