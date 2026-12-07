@@ -146,7 +146,7 @@ with mujoco.viewer.launch_passive(model, data) as viewer:
         #it uses numerical inverse kinematics, where the only objective is to reach the desired cartesian positon  with each step of its trajectory
         #obstacle is not taken into consideration and will phase through it or not complete the trajectory depending on the contact consitions from the xml
         
-        t_ref = controller.numerical_ik(t_ref,p)
+        # t_ref = controller.numerical_ik(t_ref,p)
         
         #********** uncomment for AVOIDANCE CONTROLLER ****************
         #this uses the same numerical ik but it includes the secondary objective.
@@ -154,7 +154,7 @@ with mujoco.viewer.launch_passive(model, data) as viewer:
         #second objective is to increase the clearence between the forearm and the obstacle
         # using the nullspace, the joints can displace without affecting the end efector positon.
         
-        # t_ref = controller.numerical_ik_avoidance(t_ref,p,p_obs,obs_radius)
+        t_ref = controller.numerical_ik_avoidance(t_ref,p,p_obs,obs_radius)
 
 
         #tell the actuator the desired joint position to the actuators in the mujoco model
